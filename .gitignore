@@ -1,3 +1,4 @@
+bin/
 *.exe
 *.dll
 *.so
@@ -5,4 +6,4 @@
 *.test
 *.out
 .DS_Store
-/downloaded_js
+downloaded_js/
