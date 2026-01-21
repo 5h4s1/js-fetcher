@@ -20,9 +20,10 @@ type Crawler struct {
 
 // CrawlOptions configures how the crawler operates
 type CrawlOptions struct {
-	Timeout   time.Duration
-	UserAgent string
-	Verbose   bool
+	Timeout      time.Duration
+	UserAgent    string
+	Verbose      bool
+	FilterDomain bool // If true, only fetch JS from same domain/subdomains
 }
 
 // NewCrawler creates a new crawler instance

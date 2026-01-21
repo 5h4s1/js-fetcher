@@ -67,13 +67,44 @@ Custom user agent:
 js-fetcher https://example.com --user-agent "MyBot/1.0"
 ```
 
+Filter by domain (only download JS from same domain and subdomains):
+
+```bash
+# Only download JS from altrarunning.com and *.altrarunning.com
+js-fetcher https://b2b.altrarunning.com -f -o ./output
+
+# Useful to exclude third-party CDN scripts
+js-fetcher https://myapp.com --filter-domain -o ./output
+```
+
 ### Options
 
 - `-o, --out`: Output directory for downloaded files (default: `./downloaded_js`)
 - `-u, --user-agent`: Custom User-Agent string (default: `JSFetcher/1.0`)
 - `-v, --verbose`: Enable verbose output (shows each captured JS request)
+- `-f, --filter-domain`: Only download JS from same domain and its subdomains
 - `--version`: Show version information
 - `-h, --help`: Show help
+
+### Domain Filtering
+
+The `--filter-domain` flag restricts JavaScript downloads to the target domain and all its subdomains:
+
+**Example with `https://b2b.altrarunning.com`:**
+- ✅ Includes: `altrarunning.com`, `*.altrarunning.com`
+- ✅ Includes: `b2b.altrarunning.com`, `api.altrarunning.com`, `cdn.altrarunning.com`
+- ❌ Excludes: `cloudflare.com`, `googleapis.com`, `cdn.jsdelivr.net`
+
+**When to use:**
+- Exclude third-party analytics and tracking scripts
+- Focus on first-party code for security analysis
+- Reduce noise from CDN-hosted libraries
+- Analyze only your own organization's JavaScript
+
+**When NOT to use:**
+- You need ALL scripts including CDN-hosted libraries
+- Target uses separate CDN domain (e.g., `myapp.com` loads from `cdn-myapp.com`)
+- You want to analyze third-party dependencies
 
 ## Example
 

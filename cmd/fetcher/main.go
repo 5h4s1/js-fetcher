@@ -13,12 +13,13 @@ import (
 
 var (
 	// Command line flags
-	outputDir string
-	userAgent string
-	verbose   bool
+	outputDir    string
+	userAgent    string
+	verbose      bool
+	filterDomain bool
 
 	// Version information
-	version   = "2.0.0"
+	version   = "2.1.0"
 	buildDate = "2026-01-21"
 )
 
@@ -39,6 +40,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVarP(&outputDir, "out", "o", "./downloaded_js", "Output directory for downloaded files")
 	rootCmd.PersistentFlags().StringVarP(&userAgent, "user-agent", "u", "JSFetcher/1.0", "User-Agent string to use")
 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Enable verbose output")
+	rootCmd.Flags().BoolVarP(&filterDomain, "filter-domain", "f", false, "Only download JS from same domain and its subdomains")
 }
 
 func runFetcher(cmd *cobra.Command, args []string) error {
@@ -55,6 +57,9 @@ func runFetcher(cmd *cobra.Command, args []string) error {
 	color.Cyan("🔗 Target URL: %s", targetURL)
 	color.Cyan("📁 Output Dir: %s", absDir)
 	color.Cyan("🌐 Mode: Headless Browser (Playwright)")
+	if filterDomain {
+		color.Cyan("🔒 Filter: Same domain and subdomains only")
+	}
 	fmt.Println()
 
 	c := crawler.NewCrawler()
@@ -64,9 +69,10 @@ func runFetcher(cmd *cobra.Command, args []string) error {
 
 	// Configure crawl options
 	opts := crawler.CrawlOptions{
-		Timeout:   30 * time.Second,
-		UserAgent: userAgent,
-		Verbose:   verbose,
+		Timeout:      30 * time.Second,
+		UserAgent:    userAgent,
+		Verbose:      verbose,
+		FilterDomain: filterDomain,
 	}
 
 	files, err := c.Crawl(targetURL, absDir, opts)

@@ -50,12 +50,19 @@ func FetchJSURLsPlaywright(url string, opts CrawlOptions) ([]string, error) {
 	page.On("request", func(request playwright.Request) {
 		// Filter for JavaScript resources
 		if request.ResourceType() == "script" {
-			mu.Lock()
-			jsURLs[request.URL()] = true
-			mu.Unlock()
+			jsURL := request.URL()
 
-			if opts.Verbose {
-				fmt.Printf("  Captured JS: %s\n", request.URL())
+			// Apply domain filtering if enabled
+			if shouldIncludeURL(jsURL, url, opts.FilterDomain) {
+				mu.Lock()
+				jsURLs[jsURL] = true
+				mu.Unlock()
+
+				if opts.Verbose {
+					fmt.Printf("  Captured JS: %s\n", jsURL)
+				}
+			} else if opts.Verbose {
+				fmt.Printf("  Skipped (different domain): %s\n", jsURL)
 			}
 		}
 	})

@@ -20,20 +20,23 @@ go build -o bin/js-fetcher ./cmd/fetcher
 go run github.com/playwright-community/playwright-go/cmd/playwright@latest install --with-deps
 
 # Run the tool
-./bin/js-fetcher https://example.com -o ./downloaded_js
+./bin/js-fetcher https://example.com -o ./downloaded_js 
 
 # Run with verbose output (shows each captured JS URL)
 ./bin/js-fetcher https://example.com -v
 
 # Run with custom user agent
 ./bin/js-fetcher https://example.com --user-agent "MyBot/1.0"
+
+# Run with domain filtering (only same domain + subdomains)
+./bin/js-fetcher https://b2b.altrarunning.com -f -o ./output
 ```
 
 ## Architecture
 
 ### Entry Point
 - `cmd/fetcher/main.go` - CLI entry point using cobra framework
-  - Handles flag parsing (`-o`, `-u`, `-v`)
+  - Handles flag parsing (`-o`, `-u`, `-v`, `-f`)
   - Creates `CrawlOptions` struct with user preferences
   - Resolves output directory to absolute path before passing to crawler
   - Always uses headless browser mode (no fallback)
@@ -41,10 +44,17 @@ go run github.com/playwright-community/playwright-go/cmd/playwright@latest insta
 ### Core Logic
 - `internal/crawler/crawler.go` - Main orchestration
   - `Crawler` struct with configurable UserAgent and Timeout
-  - `CrawlOptions` struct controls timeout, user agent, and verbosity
+  - `CrawlOptions` struct controls timeout, user agent, verbosity, and domain filtering
   - `Crawl()` orchestrates: launch browser → fetch JS URLs → download files
   - `downloadJSFiles()` handles file download, naming, and deduplication
   - Filename deduplication appends Unix nanosecond timestamp when files with same name exist
+
+### Domain Filtering
+- `internal/crawler/domain.go` - Domain extraction and filtering logic
+  - `extractBaseDomain()` extracts base domain from URL (e.g., `b2b.example.com` → `example.com`)
+  - Handles two-part TLDs (e.g., `co.uk`, `com.au`)
+  - `isSubdomainOf()` checks if URL belongs to domain or its subdomains
+  - `shouldIncludeURL()` applies filtering logic based on `FilterDomain` option
 
 ### JavaScript Detection
 
