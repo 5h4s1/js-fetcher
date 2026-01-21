@@ -4,11 +4,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 )
@@ -18,6 +16,13 @@ type Crawler struct {
 	UserAgent string
 	Timeout   time.Duration
 	Client    *http.Client
+}
+
+// CrawlOptions configures how the crawler operates
+type CrawlOptions struct {
+	Timeout   time.Duration
+	UserAgent string
+	Verbose   bool
 }
 
 // NewCrawler creates a new crawler instance
@@ -31,14 +36,8 @@ func NewCrawler() *Crawler {
 	}
 }
 
-// Crawl fetches the target URL and downloads discovered JavaScript files
-func (c *Crawler) Crawl(targetURL string, outputDir string) ([]string, error) {
-	// Parse the target URL
-	baseURL, err := url.Parse(targetURL)
-	if err != nil {
-		return nil, fmt.Errorf("invalid URL: %w", err)
-	}
-
+// Crawl fetches the target URL and downloads discovered JavaScript files using Playwright
+func (c *Crawler) Crawl(targetURL string, outputDir string, opts CrawlOptions) ([]string, error) {
 	// Ensure output directory exists
 	if err := os.MkdirAll(outputDir, 0755); err != nil {
 		return nil, fmt.Errorf("failed to create output directory: %w", err)
@@ -46,23 +45,31 @@ func (c *Crawler) Crawl(targetURL string, outputDir string) ([]string, error) {
 
 	fmt.Printf("Fetching %s...\n", targetURL)
 
-	// Fetch the main page
-	htmlContent, err := c.fetchContent(targetURL)
-	if err != nil {
-		return nil, fmt.Errorf("failed to fetch URL: %w", err)
+	// Fetch JS URLs using Playwright headless browser
+	if opts.Verbose {
+		fmt.Println("Using headless browser for JavaScript detection")
 	}
 
-	// Extract JS URLs
-	jsLinks := c.extractJSLinks(htmlContent, baseURL)
-	if len(jsLinks) == 0 {
+	jsURLs, err := FetchJSURLsPlaywright(targetURL, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(jsURLs) == 0 {
 		return nil, nil
 	}
 
-	fmt.Printf("Found %d JavaScript files. Downloading...\n", len(jsLinks))
+	fmt.Printf("Found %d JavaScript files. Downloading...\n", len(jsURLs))
 
-	// Download each file
+	// Download all discovered JS files
+	return c.downloadJSFiles(jsURLs, outputDir)
+}
+
+// downloadJSFiles downloads a list of JavaScript URLs to the output directory
+func (c *Crawler) downloadJSFiles(urls []string, outputDir string) ([]string, error) {
 	var downloadedFiles []string
-	for _, link := range jsLinks {
+
+	for _, link := range urls {
 		filename := path.Base(link)
 		// Handle query parameters in filename (e.g., app.js?v=123)
 		if idx := strings.Index(filename, "?"); idx != -1 {
@@ -92,67 +99,7 @@ func (c *Crawler) Crawl(targetURL string, outputDir string) ([]string, error) {
 	return downloadedFiles, nil
 }
 
-func (c *Crawler) fetchContent(urlStr string) (string, error) {
-	req, err := http.NewRequest("GET", urlStr, nil)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("User-Agent", c.UserAgent)
-
-	resp, err := c.Client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
-	}
-
-	return string(body), nil
-}
-
-func (c *Crawler) extractJSLinks(html string, baseURL *url.URL) []string {
-	// Simple regex to find <script src="...">
-	// This is not perfect but works for standard HTML
-	re := regexp.MustCompile(`<script[^>]+src=["']([^"']+)["']`)
-	matches := re.FindAllStringSubmatch(html, -1)
-
-	uniqueLinks := make(map[string]bool)
-	var links []string
-
-	for _, match := range matches {
-		if len(match) < 2 {
-			continue
-		}
-		src := match[1]
-
-		// Resolve relative URLs
-		fullURL, err := baseURL.Parse(src)
-		if err != nil {
-			continue
-		}
-
-		// Only keep .js files (optional, but good for filtering)
-		// We might also want to keep everything if it's in a script tag
-		// But usually we want actual .js files
-		// if !strings.HasSuffix(fullURL.Path, ".js") { continue }
-
-		u := fullURL.String()
-		if !uniqueLinks[u] {
-			uniqueLinks[u] = true
-			links = append(links, u)
-		}
-	}
-
-	return links
-}
-
+// downloadFile downloads a single file from a URL to the destination path
 func (c *Crawler) downloadFile(urlStr, destPath string) error {
 	req, err := http.NewRequest("GET", urlStr, nil)
 	if err != nil {

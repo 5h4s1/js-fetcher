@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/fatih/color"
 	"github.com/spf13/cobra"
@@ -17,15 +18,18 @@ var (
 	verbose   bool
 
 	// Version information
-	version   = "1.0.0"
-	buildDate = "2026-01-17"
+	version   = "2.0.0"
+	buildDate = "2026-01-21"
 )
 
 var rootCmd = &cobra.Command{
 	Use:   "js-fetcher [url]",
-	Short: "JS Fetcher - Download JavaScript files from websites",
-	Long: `JS Fetcher is a CLI tool that crawls a webpage and downloads all referenced JavaScript files.
-It can be used standalone or as a companion tool to JS Secrets Scanner.`,
+	Short: "JS Fetcher - Download JavaScript files from websites using headless browser",
+	Long: `JS Fetcher is a CLI tool that uses a headless browser to capture ALL JavaScript files from a webpage,
+including dynamically loaded scripts. It can be used standalone or as a companion tool to JS Secrets Scanner.
+
+Requires Playwright browser binaries. Install with:
+  go run github.com/playwright-community/playwright-go/cmd/playwright@latest install --with-deps`,
 	Version: version,
 	Args:    cobra.ExactArgs(1),
 	RunE:    runFetcher,
@@ -50,6 +54,7 @@ func runFetcher(cmd *cobra.Command, args []string) error {
 
 	color.Cyan("🔗 Target URL: %s", targetURL)
 	color.Cyan("📁 Output Dir: %s", absDir)
+	color.Cyan("🌐 Mode: Headless Browser (Playwright)")
 	fmt.Println()
 
 	c := crawler.NewCrawler()
@@ -57,7 +62,14 @@ func runFetcher(cmd *cobra.Command, args []string) error {
 		c.UserAgent = userAgent
 	}
 
-	files, err := c.Crawl(targetURL, absDir)
+	// Configure crawl options
+	opts := crawler.CrawlOptions{
+		Timeout:   30 * time.Second,
+		UserAgent: userAgent,
+		Verbose:   verbose,
+	}
+
+	files, err := c.Crawl(targetURL, absDir, opts)
 	if err != nil {
 		return fmt.Errorf("crawl failed: %w", err)
 	}
@@ -73,13 +85,13 @@ func runFetcher(cmd *cobra.Command, args []string) error {
 
 func printBanner() {
 	banner := `
-    ___  _____   ______    _       _               
-   |_  |/  ___|  |  ___|  | |     | |              
-     | |\ '--.   | |_ ___ | |_ ___| |__   ___ _ __ 
+    ___  _____   ______    _       _
+   |_  |/  ___|  |  ___|  | |     | |
+     | |\ '--.   | |_ ___ | |_ ___| |__   ___ _ __
      | | '--. \  |  _/ _ \| __/ __| '_ \ / _ \ '__|
- /\__/ /\__/ /  | ||  __/| || (__| | | |  __/ |   
- \____/\____/   \_| \___| \__\___|_| |_|\___|_|   
-                                                  
+ /\__/ /\__/ /  | ||  __/| || (__| | | |  __/ |
+ \____/\____/   \_| \___| \__\___|_| |_|\___|_|
+
    JS Fetcher - Download JS for Scanning
 `
 	color.Cyan(banner)
