@@ -22,7 +22,7 @@ var (
 	inputFile string
 
 	// Version information
-	version   = "2.2.0"
+	version   = "2.3.0"
 	buildDate = "2026-01-22"
 )
 
@@ -65,7 +65,8 @@ func runFetcher(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("URL argument required (or use -f for batch mode)")
 	}
 
-	targetURL := args[0]
+	// Normalize URL (add https:// if no protocol)
+	targetURL := normalizeURL(args[0])
 	return processSingleURL(targetURL, outputDir)
 }
 
@@ -173,6 +174,20 @@ func processSingleURL(targetURL, outputPath string) error {
 	return nil
 }
 
+// normalizeURL adds https:// prefix if the URL doesn't have a protocol
+func normalizeURL(rawURL string) string {
+	// Trim whitespace
+	rawURL = strings.TrimSpace(rawURL)
+
+	// Check if URL already has a protocol (http:// or https://)
+	if strings.HasPrefix(rawURL, "http://") || strings.HasPrefix(rawURL, "https://") {
+		return rawURL
+	}
+
+	// Add https:// prefix
+	return "https://" + rawURL
+}
+
 // readURLsFromFile reads URLs from a file (one per line)
 func readURLsFromFile(filename string) ([]string, error) {
 	file, err := os.Open(filename)
@@ -192,7 +207,9 @@ func readURLsFromFile(filename string) ([]string, error) {
 			continue
 		}
 
-		urls = append(urls, line)
+		// Normalize URL (add https:// if no protocol)
+		normalizedURL := normalizeURL(line)
+		urls = append(urls, normalizedURL)
 	}
 
 	if err := scanner.Err(); err != nil {
