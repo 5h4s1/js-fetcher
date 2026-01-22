@@ -16,13 +16,14 @@ import (
 
 var (
 	// Command line flags
-	outputDir string
-	userAgent string
-	verbose   bool
-	inputFile string
+	outputDir   string
+	userAgent   string
+	verbose     bool
+	inputFile   string
+	concurrency int
 
 	// Version information
-	version   = "2.3.0"
+	version   = "2.4.0"
 	buildDate = "2026-01-22"
 )
 
@@ -49,6 +50,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVarP(&outputDir, "out", "o", "./downloaded_js", "Output directory for downloaded files")
 	rootCmd.PersistentFlags().StringVarP(&userAgent, "user-agent", "u", "JSFetcher/1.0", "User-Agent string to use")
 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Enable verbose output")
+	rootCmd.PersistentFlags().IntVarP(&concurrency, "concurrency", "c", 5, "Number of concurrent downloads (1-20)")
 	rootCmd.Flags().StringVarP(&inputFile, "file", "f", "", "File containing list of URLs (one per line) for batch processing")
 }
 
@@ -151,12 +153,21 @@ func processSingleURL(targetURL, outputPath string) error {
 		c.UserAgent = userAgent
 	}
 
+	// Validate and set concurrency
+	if concurrency < 1 {
+		concurrency = 1
+	}
+	if concurrency > 20 {
+		concurrency = 20
+	}
+
 	// Configure crawl options - domain filtering is always enabled
 	opts := crawler.CrawlOptions{
 		Timeout:      30 * time.Second,
 		UserAgent:    userAgent,
 		Verbose:      verbose,
 		FilterDomain: true, // Always enable domain filtering
+		Concurrency:  concurrency,
 	}
 
 	fmt.Printf("Fetching %s...\n", targetURL)
