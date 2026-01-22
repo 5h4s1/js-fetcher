@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/fatih/color"
@@ -16,14 +18,15 @@ import (
 
 var (
 	// Command line flags
-	outputDir   string
-	userAgent   string
-	verbose     bool
-	inputFile   string
-	concurrency int
+	outputDir        string
+	userAgent        string
+	verbose          bool
+	inputFile        string
+	concurrency      int
+	batchConcurrency int
 
 	// Version information
-	version   = "2.4.0"
+	version   = "2.5.0"
 	buildDate = "2026-01-22"
 )
 
@@ -50,7 +53,8 @@ func init() {
 	rootCmd.PersistentFlags().StringVarP(&outputDir, "out", "o", "./downloaded_js", "Output directory for downloaded files")
 	rootCmd.PersistentFlags().StringVarP(&userAgent, "user-agent", "u", "JSFetcher/1.0", "User-Agent string to use")
 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Enable verbose output")
-	rootCmd.PersistentFlags().IntVarP(&concurrency, "concurrency", "c", 5, "Number of concurrent downloads (1-20)")
+	rootCmd.PersistentFlags().IntVarP(&concurrency, "concurrency", "c", 5, "Number of concurrent downloads per URL (1-20)")
+	rootCmd.PersistentFlags().IntVarP(&batchConcurrency, "batch-concurrency", "b", 3, "Number of URLs to process concurrently in batch mode (1-10)")
 	rootCmd.Flags().StringVarP(&inputFile, "file", "f", "", "File containing list of URLs (one per line) for batch processing")
 }
 
@@ -86,6 +90,9 @@ func runBatchMode() error {
 	}
 
 	color.Cyan("📋 Batch Mode: Processing %d URLs", len(urls))
+	if batchConcurrency > 1 {
+		color.Cyan("⚡ Batch Concurrency: %d URLs in parallel", batchConcurrency)
+	}
 	fmt.Println()
 
 	// Resolve base output directory
@@ -94,37 +101,110 @@ func runBatchMode() error {
 		return fmt.Errorf("failed to resolve output directory: %w", err)
 	}
 
-	successCount := 0
-	failCount := 0
+	// Validate batch concurrency
+	if batchConcurrency < 1 {
+		batchConcurrency = 1
+	}
+	if batchConcurrency > 10 {
+		batchConcurrency = 10
+	}
 
-	// Process each URL
-	for i, targetURL := range urls {
-		color.Cyan("\n[%d/%d] Processing: %s", i+1, len(urls), targetURL)
+	// Process URLs concurrently
+	return runBatchModeConcurrent(urls, baseDir, batchConcurrency)
+}
 
-		// Extract domain for folder naming
-		domainDir, err := getDomainFolder(targetURL, baseDir)
-		if err != nil {
-			color.Red("  ✗ Failed to parse URL: %v", err)
-			failCount++
-			continue
+// batchURLJob represents a URL processing job
+type batchURLJob struct {
+	url       string
+	index     int
+	total     int
+	outputDir string
+}
+
+// batchURLResult represents the result of processing a URL
+type batchURLResult struct {
+	url     string
+	index   int
+	success bool
+	err     error
+}
+
+// runBatchModeConcurrent processes URLs concurrently with a worker pool
+func runBatchModeConcurrent(urls []string, baseDir string, batchConcurrency int) error {
+	// Create channels
+	jobs := make(chan batchURLJob, len(urls))
+	results := make(chan batchURLResult, len(urls))
+
+	// Counters for progress
+	var completed atomic.Int32
+	var successCount atomic.Int32
+	var failCount atomic.Int32
+
+	// Start worker pool
+	var wg sync.WaitGroup
+	for i := 0; i < batchConcurrency; i++ {
+		wg.Add(1)
+		go func(workerID int) {
+			defer wg.Done()
+			for job := range jobs {
+				// Extract domain for folder naming
+				domainDir, err := getDomainFolder(job.url, job.outputDir)
+				if err != nil {
+					color.Red("\n[%d/%d] ✗ Failed to parse URL %s: %v", job.index+1, job.total, job.url, err)
+					results <- batchURLResult{url: job.url, index: job.index, success: false, err: err}
+					completed.Add(1)
+					failCount.Add(1)
+					continue
+				}
+
+				// Show progress
+				if batchConcurrency > 1 && verbose {
+					color.Cyan("\n[Worker %d] [%d/%d] Processing: %s", workerID+1, job.index+1, job.total, job.url)
+				} else {
+					color.Cyan("\n[%d/%d] Processing: %s", job.index+1, job.total, job.url)
+				}
+
+				// Process this URL
+				err = processSingleURL(job.url, domainDir)
+				if err != nil {
+					color.Red("  ✗ Failed: %v", err)
+					results <- batchURLResult{url: job.url, index: job.index, success: false, err: err}
+					failCount.Add(1)
+				} else {
+					results <- batchURLResult{url: job.url, index: job.index, success: true, err: nil}
+					successCount.Add(1)
+				}
+				completed.Add(1)
+			}
+		}(i)
+	}
+
+	// Send jobs to workers
+	for i, url := range urls {
+		jobs <- batchURLJob{
+			url:       url,
+			index:     i,
+			total:     len(urls),
+			outputDir: baseDir,
 		}
+	}
+	close(jobs)
 
-		// Process this URL
-		err = processSingleURL(targetURL, domainDir)
-		if err != nil {
-			color.Red("  ✗ Failed: %v", err)
-			failCount++
-		} else {
-			successCount++
-		}
+	// Wait for all workers to finish
+	wg.Wait()
+	close(results)
+
+	// Drain results channel
+	for range results {
+		// Results already processed in goroutines
 	}
 
 	// Summary
 	fmt.Println()
 	color.Cyan("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-	color.Green("✓ Successfully processed: %d URLs", successCount)
-	if failCount > 0 {
-		color.Red("✗ Failed: %d URLs", failCount)
+	color.Green("✓ Successfully processed: %d URLs", successCount.Load())
+	if failCount.Load() > 0 {
+		color.Red("✗ Failed: %d URLs", failCount.Load())
 	}
 	color.Cyan("📁 Output directory: %s", baseDir)
 
