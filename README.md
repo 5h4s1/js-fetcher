@@ -10,6 +10,7 @@ A powerful CLI tool to download JavaScript files from websites using headless br
 - 🔗 Handles relative and absolute URLs
 - 📦 Captures dynamic imports, lazy-loaded chunks, and service workers
 - ⚡ Network request interception for complete coverage
+- 📋 **Batch mode** - Process multiple URLs from a file with organized output per domain
 
 ## Installation
 
@@ -43,6 +44,8 @@ go run github.com/playwright-community/playwright-go/cmd/playwright@latest insta
 
 ## Usage
 
+**Note:** By default, JS Fetcher only downloads JavaScript from the same domain and its subdomains. This excludes third-party CDN scripts (like Google Analytics, jQuery CDN, etc.) and focuses on first-party code.
+
 Basic usage:
 
 ```bash
@@ -67,14 +70,35 @@ Custom user agent:
 js-fetcher https://example.com --user-agent "MyBot/1.0"
 ```
 
-Filter by domain (only download JS from same domain and subdomains):
+**Batch mode** (process multiple URLs from a file):
 
 ```bash
-# Only download JS from altrarunning.com and *.altrarunning.com
-js-fetcher https://b2b.altrarunning.com -f -o ./output
+# Process all URLs in domains.txt
+js-fetcher -f domains.txt -o ./output
 
-# Useful to exclude third-party CDN scripts
-js-fetcher https://myapp.com --filter-domain -o ./output
+# With verbose output
+js-fetcher -f domains.txt -o ./output -v
+```
+
+The input file should contain one URL per line:
+```
+https://example.com
+https://b2b.altrarunning.com
+https://myapp.com
+# Lines starting with # are ignored
+```
+
+Output will be organized by domain:
+```
+output/
+├── example.com/
+│   ├── app.js
+│   └── bundle.js
+├── b2b.altrarunning.com/
+│   ├── main.js
+│   └── vendor.js
+└── myapp.com/
+    └── script.js
 ```
 
 ### Options
@@ -82,29 +106,26 @@ js-fetcher https://myapp.com --filter-domain -o ./output
 - `-o, --out`: Output directory for downloaded files (default: `./downloaded_js`)
 - `-u, --user-agent`: Custom User-Agent string (default: `JSFetcher/1.0`)
 - `-v, --verbose`: Enable verbose output (shows each captured JS request)
-- `-f, --filter-domain`: Only download JS from same domain and its subdomains
+- `-f, --file`: File containing list of URLs (one per line) for batch processing
 - `--version`: Show version information
 - `-h, --help`: Show help
 
 ### Domain Filtering
 
-The `--filter-domain` flag restricts JavaScript downloads to the target domain and all its subdomains:
+**Domain filtering is enabled by default** - only JavaScript from the same domain and its subdomains will be downloaded.
 
 **Example with `https://b2b.altrarunning.com`:**
 - ✅ Includes: `altrarunning.com`, `*.altrarunning.com`
 - ✅ Includes: `b2b.altrarunning.com`, `api.altrarunning.com`, `cdn.altrarunning.com`
 - ❌ Excludes: `cloudflare.com`, `googleapis.com`, `cdn.jsdelivr.net`
 
-**When to use:**
-- Exclude third-party analytics and tracking scripts
+**Benefits:**
+- Excludes third-party analytics and tracking scripts
 - Focus on first-party code for security analysis
-- Reduce noise from CDN-hosted libraries
-- Analyze only your own organization's JavaScript
+- Reduces noise from CDN-hosted libraries
+- Analyzes only your own organization's JavaScript
 
-**When NOT to use:**
-- You need ALL scripts including CDN-hosted libraries
-- Target uses separate CDN domain (e.g., `myapp.com` loads from `cdn-myapp.com`)
-- You want to analyze third-party dependencies
+**Note:** If you need ALL scripts including third-party libraries, you'll need to modify the tool's default behavior.
 
 ## Example
 

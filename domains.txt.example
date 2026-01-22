@@ -1,0 +1,10 @@
+# Example domain list for JS Fetcher
+# Lines starting with # are comments and will be ignored
+# Add one URL per line
+
+https://example.com
+
+# Add your target domains below:
+# https://myapp.com
+# https://b2b.altrarunning.com
+# https://yourdomain.com

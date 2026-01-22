@@ -19,7 +19,7 @@ go build -o bin/js-fetcher ./cmd/fetcher
 # Install Playwright browsers (REQUIRED - one-time setup)
 go run github.com/playwright-community/playwright-go/cmd/playwright@latest install --with-deps
 
-# Run the tool
+# Run the tool (domain filtering is enabled by default)
 ./bin/js-fetcher https://example.com -o ./downloaded_js 
 
 # Run with verbose output (shows each captured JS URL)
@@ -28,15 +28,39 @@ go run github.com/playwright-community/playwright-go/cmd/playwright@latest insta
 # Run with custom user agent
 ./bin/js-fetcher https://example.com --user-agent "MyBot/1.0"
 
-# Run with domain filtering (only same domain + subdomains)
-./bin/js-fetcher https://b2b.altrarunning.com -f -o ./output
+# Run in batch mode (process multiple URLs from a file)
+./bin/js-fetcher -f domains.txt -o ./output
+
+# Batch mode with verbose output
+./bin/js-fetcher -f domains.txt -o ./output -v
 ```
+
+**Domain Filtering (Enabled by Default):**
+- Domain filtering is **always enabled** - only JavaScript from the same domain and its subdomains is downloaded
+- Example: `https://example.com` will only capture JS from `example.com` and `*.example.com`
+- Third-party CDN scripts (Google Analytics, jQuery CDN, etc.) are excluded
+- This focuses the tool on first-party code for security analysis
+
+**Batch Mode:**
+- Use `-f` or `--file` to specify a file containing URLs (one per line)
+- Output is automatically organized into separate folders per domain
+- Example: `https://example.com` → `output/example.com/`
+- Comments (lines starting with `#`) and empty lines are ignored
+- Each domain is processed sequentially with error handling
 
 ## Architecture
 
 ### Entry Point
 - `cmd/fetcher/main.go` - CLI entry point using cobra framework
   - Handles flag parsing (`-o`, `-u`, `-v`, `-f`)
+  - Supports two modes: single URL mode and batch mode (via `-f` flag)
+  - **Single URL mode**: Processes one URL passed as argument
+  - **Batch mode**: Reads URLs from file, creates domain-specific output folders
+  - **Domain filtering**: Always enabled (FilterDomain: true) - only downloads JS from same domain/subdomains
+  - `processSingleURL()`: Handles fetching for a single URL
+  - `runBatchMode()`: Orchestrates batch processing with error handling
+  - `getDomainFolder()`: Extracts hostname from URL for folder naming
+  - `readURLsFromFile()`: Parses input file, skips comments and empty lines
   - Creates `CrawlOptions` struct with user preferences
   - Resolves output directory to absolute path before passing to crawler
   - Always uses headless browser mode (no fallback)
